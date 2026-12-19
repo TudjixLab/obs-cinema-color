@@ -52,6 +52,7 @@ jobs:
         shell: pwsh
         working-directory: obs-sdk
         run: |
+          $env:_CL_ = "$env:_CL_ /wd4244"
           cmake --build build_x64 `
             --config RelWithDebInfo `
             --target libobs `
