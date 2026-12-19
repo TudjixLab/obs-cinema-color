@@ -1,3 +1,27 @@
+<!-- CinemaColor Header -->
+
+<div align="center">
+
+<img src="data/assets/TudjixLab-CinemaColor.png" width="180" alt="Cinema Color">
+
+# Tudjix Lab Cinema Color
+
+Advanced GPU-powered camera processing for OBS Studio
+
+**English** | [Русский](README.ru.md)
+
+[![Download](https://img.shields.io/badge/Download-Windows_x64-238636?style=for-the-badge&logo=windows)](https://github.com/TudjixLab/obs-cinema-color/releases/latest/download/TudjixLab-CinemaColor-Setup-x64.exe)
+
+![Version](https://img.shields.io/badge/Version-1.0.0-blue)
+![License](https://img.shields.io/badge/License-GPL--2.0--or--later-blue)
+![OBS](https://img.shields.io/badge/OBS-32.2.2-black)
+
+</div>
+
+---
+
+<!-- CinemaColor Header End -->
+
 ## Download and install
 
 [![Download Windows x64 Installer](https://img.shields.io/badge/Download-Windows_x64_Installer-238636?style=for-the-badge&logo=windows)](https://github.com/TudjixLab/obs-cinema-color/releases/latest/download/TudjixLab-CinemaColor-Setup-x64.exe)
@@ -15,9 +39,7 @@ Verified target: OBS Studio 32.2.2, Windows x64.
 
 ---
 
-# Tudjix Lab Cinema Color
 
-![Cinema Color](data/assets/TudjixLab-CinemaColor.png)
 
 An open-source native GPU image processing filter for OBS Studio.
 

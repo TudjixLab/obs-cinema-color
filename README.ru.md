@@ -1,3 +1,27 @@
+<!-- CinemaColor Header -->
+
+<div align="center">
+
+<img src="data/assets/TudjixLab-CinemaColor.png" width="180" alt="Cinema Color">
+
+# Tudjix Lab Cinema Color
+
+Профессиональная GPU-обработка камеры в OBS Studio
+
+[English](README.md) | **Русский**
+
+[![Download](https://img.shields.io/badge/Download-Windows_x64-238636?style=for-the-badge&logo=windows)](https://github.com/TudjixLab/obs-cinema-color/releases/latest/download/TudjixLab-CinemaColor-Setup-x64.exe)
+
+![Version](https://img.shields.io/badge/Version-1.0.0-blue)
+![License](https://img.shields.io/badge/License-GPL--2.0--or--later-blue)
+![OBS](https://img.shields.io/badge/OBS-32.2.2-black)
+
+</div>
+
+---
+
+<!-- CinemaColor Header End -->
+
 ## Скачать и установить
 
 [![Скачать установщик Windows x64](https://img.shields.io/badge/Скачать-Windows_x64-238636?style=for-the-badge&logo=windows)](https://github.com/TudjixLab/obs-cinema-color/releases/latest/download/TudjixLab-CinemaColor-Setup-x64.exe)
@@ -16,9 +40,7 @@ Windows SmartScreen может показать предупреждение.
 
 ---
 
-# Tudjix Lab Cinema Color
 
-![Cinema Color](data/assets/TudjixLab-CinemaColor.png)
 
 Открытый GPU-фильтр обработки изображения для OBS Studio.
 
