@@ -1,4 +1,4 @@
-# Building Cinema Color
+# Building Tudjix Lab Cinema Color
 
 ## Requirements
 
@@ -6,23 +6,69 @@
 - Visual Studio with MSVC C++ tools
 - CMake 3.24 or newer
 - Ninja
-- Matching OBS Studio libobs SDK
-- Matching Qt6 development SDK
+- Configured and built OBS Studio source tree
+- Matching OBS dependencies and Qt6 development SDK
 
-Open an x64 Visual Studio Developer PowerShell.
+## Prepare OBS SDK
 
-Configure:
+Obtain OBS Studio source code matching the target OBS version:
 
-    cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -Dlibobs_DIR="PATH_TO_LIBOBS_CMAKE" -DQt6_DIR="PATH_TO_QT6_CMAKE" -DCMAKE_PREFIX_PATH="DEPENDENCY_PREFIXES"
+https://github.com/obsproject/obs-studio
 
-Build:
+Follow the official OBS build instructions:
 
-    cmake --build build
+https://github.com/obsproject/obs-studio/wiki/Build-Instructions
 
-Stage the installation:
+Build OBS and retain its source tree, build directory,
+dependency packages and Qt6 SDK.
 
-    cmake --install build --prefix package
+## Build Cinema Color
 
-Use OBS and Qt SDK versions matching the target OBS installation.
+Clone this repository and open an x64 Visual Studio
+Developer PowerShell.
 
-Do not distribute SDK binaries or private OBS configuration.
+Run:
+
+    .\scripts\build.ps1 `
+        -ObsSourceDir "C:/SDK/obs-studio" `
+        -ObsBuildDir "C:/SDK/obs-studio/build_x64" `
+        -ObsDepsDir "C:/SDK/obs-studio/.deps/OBS-DEPS-DIRECTORY" `
+        -Qt6Dir "C:/SDK/obs-studio/.deps/QT-DEPS-DIRECTORY/lib/cmake/Qt6"
+
+Replace the example paths with your actual SDK directories.
+
+The script configures, compiles and stages the plugin into out/.
+
+## Important dependency details
+
+- SIMDe is supplied by the OBS dependency package.
+- FindSIMDe.cmake is supplied by OBS in cmake/finders.
+- CMAKE_MODULE_PATH must include this directory.
+- SIMDe_INCLUDE_DIR points to the dependency include directory.
+- w32-pthreads is resolved from the OBS build directory.
+- Use forward slashes in paths passed to CMake.
+
+## Verified build environment
+
+- OBS Studio 32.2.2 target
+- Windows x64
+- Visual Studio 2026
+- MSVC 19.51
+- CMake 4.3.1
+- Ninja
+- SIMDe 0.8.2
+
+OBS dependency directories used during verification:
+
+    obs-deps-2026-07-15-x64
+    obs-deps-qt6-2026-07-15-x64
+
+A clean clone of release v1.0.0 was successfully compiled
+against the existing OBS SDK.
+
+A complete SDK bootstrap on a fresh machine has not been verified.
+
+## End users
+
+Users installing the compiled release do not need Visual Studio,
+CMake, Ninja, SIMDe SDK or Qt development packages.
