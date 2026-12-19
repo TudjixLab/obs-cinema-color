@@ -1,0 +1,130 @@
+name: Build Cinema Color Windows x64
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 90
+
+    steps:
+      - name: Checkout Cinema Color
+        uses: actions/checkout@v4
+
+      - name: Checkout OBS Studio SDK
+        uses: actions/checkout@v4
+        with:
+          repository: obsproject/obs-studio
+          ref: ba2f32bdf791005443988a4955e963663e16b1ed
+          path: obs-sdk
+          submodules: recursive
+
+      - name: Initialize MSVC x64
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Configure OBS SDK
+        shell: pwsh
+        working-directory: obs-sdk
+        run: |
+          cmake --preset windows-x64 `
+            -DENABLE_BROWSER=OFF `
+            -DENABLE_SCRIPTING=OFF `
+            -DENABLE_VST=OFF `
+            -DENABLE_WEBRTC=OFF
+          if ($LASTEXITCODE -ne 0) {
+            throw "OBS configuration failed"
+          }
+
+      - name: Build libobs
+        shell: pwsh
+        working-directory: obs-sdk
+        run: |
+          cmake --build build_x64 `
+            --config RelWithDebInfo `
+            --target libobs `
+            --parallel 4
+          if ($LASTEXITCODE -ne 0) {
+            throw "libobs build failed"
+          }
+
+      - name: Build Cinema Color
+        shell: pwsh
+        run: |
+          $obs = "$env:GITHUB_WORKSPACE/obs-sdk"
+
+          ./scripts/build.ps1 `
+            -ObsSourceDir $obs `
+            -ObsBuildDir "$obs/build_x64" `
+            -ObsDepsDir "$obs/.deps/obs-deps-2026-07-15-x64" `
+            -Qt6Dir "$obs/.deps/obs-deps-qt6-2026-07-15-x64/lib/cmake/Qt6"
+
+          $dll = "out/obs-plugins/64bit/tudjix-cinema-color.dll"
+
+          if (-not (Test-Path $dll)) {
+            throw "Plugin DLL missing"
+          }
+
+          Get-Item $dll | Select-Object Name, Length
+          (Get-Item $dll).VersionInfo |
+            Format-List ProductName, ProductVersion
+
+      - name: Install Inno Setup
+        shell: pwsh
+        run: |
+          choco install innosetup -y --no-progress
+          if ($LASTEXITCODE -ne 0) {
+            throw "Inno Setup installation failed"
+          }
+
+      - name: Build Windows installer
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}/Inno Setup 6/ISCC.exe"
+
+          if (-not (Test-Path $iscc)) {
+            throw "Inno Setup compiler missing"
+          }
+
+          $package = "$env:GITHUB_WORKSPACE/out"
+          $release = "$env:GITHUB_WORKSPACE/release"
+
+          New-Item -ItemType Directory -Path $release -Force | Out-Null
+
+          & $iscc `
+            "/DPackageDir=$package" `
+            "/DOutputPath=$release" `
+            "installer/CinemaColor.iss"
+
+          if ($LASTEXITCODE -ne 0) {
+            throw "Installer compilation failed"
+          }
+
+      - name: Create portable package and checksums
+        shell: pwsh
+        run: |
+          Compress-Archive `
+            -Path "out/*" `
+            -DestinationPath "release/TudjixLab-CinemaColor-1.0.0-Windows-x64.zip"
+
+          Get-ChildItem release -File |
+            ForEach-Object {
+              $hash = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower()
+              "$hash  $($_.Name)"
+            } | Set-Content release/SHA256SUMS.txt -Encoding ascii
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: CinemaColor-Windows-x64
+          path: release/*
+          if-no-files-found: error
+          retention-days: 30
