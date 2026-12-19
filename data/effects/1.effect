@@ -1,0 +1,229 @@
+uniform float4x4 ViewProj;
+uniform texture2d image;
+uniform float2 uv_pixel_interval;
+uniform float elapsed_time_start;
+sampler_state textureSampler { Filter = Linear; AddressU = Clamp; AddressV = Clamp; };
+struct VertData { float4 pos : POSITION; float2 uv : TEXCOORD0; };
+VertData VSDefault(VertData v) { v.pos = mul(float4(v.pos.xyz, 1.0), ViewProj); return v; }
+// ============================================================
+// TUJIX LAB NOISE ENGINE
+// Version: 0.3.7
+// Adaptive Spatial Noise Reduction
+// Runtime: OBS Shaderfilter
+// ============================================================
+
+uniform float LumaNR;
+
+uniform float ChromaNR;
+
+uniform float Radius;
+
+uniform float NoiseTolerance;
+
+uniform float DetailProtection;
+
+uniform float MasterStrength;
+
+uniform bool ShowDifference;
+
+// ============================================================
+// COLOR SPACE
+// ============================================================
+
+float NE_Luma(float3 c)
+{
+    return dot(c, float3(0.2126, 0.7152, 0.0722));
+}
+
+float3 NE_Gray(float y)
+{
+    return float3(y, y, y);
+}
+
+float3 NE_Chroma(float3 c)
+{
+    return c - NE_Gray(NE_Luma(c));
+}
+
+float3 NE_Sample(float2 uv)
+{
+    return image.Sample(
+        textureSampler, saturate(uv)
+    ).rgb;
+}
+
+// ============================================================
+// MAIN GPU PIPELINE
+// ============================================================
+
+float4 mainImage(VertData v_in) : TARGET
+{
+    float2 uv = v_in.uv;
+    float4 source = image.Sample(textureSampler, uv);
+
+    if (MasterStrength <= 0.0)
+        return source;
+
+    float3 original = source.rgb;
+
+    float originalY = NE_Luma(original);
+    float3 originalC = NE_Chroma(original);
+
+    float2 pixel = uv_pixel_interval;
+
+    // Local reference independent of a single noisy pixel.
+
+    float3 left = NE_Sample(
+        uv - float2(pixel.x, 0.0)
+    );
+
+    float3 right = NE_Sample(
+        uv + float2(pixel.x, 0.0)
+    );
+
+    float3 top = NE_Sample(
+        uv - float2(0.0, pixel.y)
+    );
+
+    float3 bottom = NE_Sample(
+        uv + float2(0.0, pixel.y)
+    );
+
+    float3 reference =
+        (original + left + right + top + bottom) / 5.0;
+
+    float referenceY = NE_Luma(reference);
+    float3 referenceC = NE_Chroma(reference);
+
+    // Estimate local structural edges.
+
+    float gradientX = abs(
+        NE_Luma(right) - NE_Luma(left)
+    );
+
+    float gradientY = abs(
+        NE_Luma(bottom) - NE_Luma(top)
+    );
+
+    float gradient = max(gradientX, gradientY);
+
+    float edgeMask = smoothstep(
+        NoiseTolerance * 0.5,
+        NoiseTolerance * 2.0,
+        gradient
+    );
+
+    float detailGate =
+        1.0 - edgeMask * DetailProtection * 0.01;
+
+    // Independent luminance and chrominance accumulators.
+
+    float sumY = 0.0;
+    float weightY = 0.0;
+
+    float3 sumC = float3(0.0, 0.0, 0.0);
+    float weightC = 0.0;
+
+    float2 sampleStep = pixel * Radius * 0.5;
+
+    float sigmaY = max(NoiseTolerance, 0.005);
+    float sigmaC = sigmaY * 1.5;
+
+    // 25-sample adaptive spatial kernel.
+
+    for (int y = -2; y <= 2; y++)
+    {
+        for (int x = -2; x <= 2; x++)
+        {
+            float2 position = float2(
+                float(x), float(y)
+            );
+
+            float3 sampleColor = NE_Sample(
+                uv + position * sampleStep
+            );
+
+            float sampleY = NE_Luma(sampleColor);
+            float3 sampleC = NE_Chroma(sampleColor);
+
+            float deltaY = sampleY - referenceY;
+            float3 deltaC = sampleC - referenceC;
+
+            float spatialWeight = exp(
+                -dot(position, position) * 0.22
+            );
+
+            float lumaWeight = spatialWeight * exp(
+                -(deltaY * deltaY) /
+                (2.0 * sigmaY * sigmaY)
+            );
+
+            float chromaWeight = spatialWeight * exp(
+                -dot(deltaC, deltaC) /
+                (2.0 * sigmaC * sigmaC)
+            );
+
+            // Prevent chroma bleeding across strong luma edges.
+
+            chromaWeight *= exp(
+                -(deltaY * deltaY) /
+                (8.0 * sigmaY * sigmaY)
+            );
+
+            sumY += sampleY * lumaWeight;
+            weightY += lumaWeight;
+
+            sumC += sampleC * chromaWeight;
+            weightC += chromaWeight;
+        }
+    }
+
+    float filteredY =
+        sumY / max(weightY, 0.00001);
+
+    float3 filteredC =
+        sumC / max(weightC, 0.00001);
+
+    // Preserve structural details without disabling
+    // noise reduction completely near edges.
+
+    float lumaAmount = saturate(
+        LumaNR * 0.01 * detailGate
+    );
+
+    float chromaAmount = saturate(
+        ChromaNR * 0.01 *
+        lerp(1.0, detailGate, 0.5)
+    );
+
+    float outputY = lerp(
+        originalY, filteredY, lumaAmount
+    );
+
+    float3 outputC = lerp(
+        originalC, filteredC, chromaAmount
+    );
+
+    float3 result = saturate(
+        NE_Gray(outputY) + outputC
+    );
+
+    result = lerp(
+        original,
+        result,
+        MasterStrength * 0.01
+    );
+
+    // Visualize actual removed signal.
+
+    if (ShowDifference)
+    {
+        float3 difference =
+            saturate(abs(original - result) * 12.0);
+
+        return float4(difference, source.a);
+    }
+
+    return float4(result, source.a);
+}
+technique Draw { pass { vertex_shader = VSDefault(v); pixel_shader = mainImage(v_in); } }

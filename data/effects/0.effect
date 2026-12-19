@@ -1,0 +1,205 @@
+uniform float4x4 ViewProj;
+uniform texture2d image;
+uniform float2 uv_pixel_interval;
+uniform float elapsed_time_start;
+sampler_state textureSampler { Filter = Linear; AddressU = Clamp; AddressV = Clamp; };
+struct VertData { float4 pos : POSITION; float2 uv : TEXCOORD0; };
+VertData VSDefault(VertData v) { v.pos = mul(float4(v.pos.xyz, 1.0), ViewProj); return v; }
+// ============================================================
+// TUJIX LAB TEMPORAL NOISE ENGINE
+// Version: 0.3.8
+// Recursive Motion-Adaptive Temporal Denoising
+// ============================================================
+
+uniform texture2d previous_image;
+uniform texture2d previous_output;
+
+uniform float HistoryLuma;
+
+uniform float HistoryChroma;
+
+uniform float MotionThreshold;
+
+uniform float GhostThreshold;
+
+uniform float MasterStrength;
+
+uniform bool ResetHistory;
+
+uniform bool ShowPreviousFrame;
+
+// ============================================================
+// COLOR COMPONENTS
+// ============================================================
+
+float TN_Y(float3 c)
+{
+    return dot(c, float3(0.2126, 0.7152, 0.0722));
+}
+
+float3 TN_Gray(float y)
+{
+    return float3(y, y, y);
+}
+
+float3 TN_Chroma(float3 c)
+{
+    return c - TN_Gray(TN_Y(c));
+}
+
+float TN_MaxChannel(float3 c)
+{
+    c = abs(c);
+    return max(c.r, max(c.g, c.b));
+}
+
+// ============================================================
+// TEMPORAL DIFFERENCE
+// ============================================================
+
+float3 TN_Delta(float2 uv)
+{
+    uv = saturate(uv);
+
+    float3 current =
+        image.Sample(textureSampler, uv).rgb;
+
+    float3 previous =
+        previous_image.Sample(textureSampler, uv).rgb;
+
+    return current - previous;
+}
+
+// ============================================================
+// MOTION ESTIMATION
+// ============================================================
+
+float TN_Motion(float2 uv)
+{
+    float2 p = uv_pixel_interval;
+
+    float3 meanDelta = float3(0.0, 0.0, 0.0);
+
+    // Estimate coherent changes over a local region.
+    // Random noise tends to cancel in signed differences.
+
+    for (int y = -1; y <= 1; y++)
+    {
+        for (int x = -1; x <= 1; x++)
+        {
+            float2 offset =
+                float2(float(x), float(y)) * p * 2.0;
+
+            meanDelta += TN_Delta(uv + offset);
+        }
+    }
+
+    meanDelta /= 9.0;
+
+    float coherentChange =
+        TN_MaxChannel(meanDelta);
+
+    float pixelChange =
+        TN_MaxChannel(TN_Delta(uv));
+
+    float coherentMotion = smoothstep(
+        MotionThreshold,
+        MotionThreshold * 3.0,
+        coherentChange
+    );
+
+    float strongMotion = smoothstep(
+        GhostThreshold,
+        GhostThreshold * 2.0,
+        pixelChange
+    );
+
+    return saturate(
+        max(coherentMotion, strongMotion)
+    );
+}
+
+// ============================================================
+// RECURSIVE TEMPORAL FILTER
+// ============================================================
+
+float4 mainImage(VertData v_in) : TARGET
+{
+    float2 uv = v_in.uv;
+
+    float4 source =
+        image.Sample(textureSampler, uv);
+
+    float4 previous =
+        previous_image.Sample(textureSampler, uv);
+
+    float4 history =
+        previous_output.Sample(textureSampler, uv);
+
+    if (ShowPreviousFrame)
+        return float4(previous.rgb, source.a);
+
+    if (ResetHistory ||
+        MasterStrength <= 0.0 ||
+        elapsed_time_start < 0.20 ||
+        previous.a < 0.99 ||
+        history.a < 0.99)
+    {
+        return source;
+    }
+
+    float3 current = source.rgb;
+    float3 accumulated = history.rgb;
+
+    float motion = TN_Motion(uv);
+
+    // Reject history when accumulated image no longer
+    // corresponds to the current object.
+
+    float historyDifference =
+        TN_MaxChannel(current - accumulated);
+
+    float ghost = smoothstep(
+        GhostThreshold,
+        GhostThreshold * 2.0,
+        historyDifference
+    );
+
+    float historyGate =
+        (1.0 - motion) * (1.0 - ghost);
+
+    float lumaWeight =
+        HistoryLuma * 0.01 *
+        historyGate *
+        MasterStrength * 0.01;
+
+    float chromaWeight =
+        HistoryChroma * 0.01 *
+        historyGate *
+        MasterStrength * 0.01;
+
+    float currentY = TN_Y(current);
+    float historyY = TN_Y(accumulated);
+
+    float3 currentC = TN_Chroma(current);
+    float3 historyC = TN_Chroma(accumulated);
+
+    float outputY = lerp(
+        currentY,
+        historyY,
+        lumaWeight
+    );
+
+    float3 outputC = lerp(
+        currentC,
+        historyC,
+        chromaWeight
+    );
+
+    float3 result = saturate(
+        TN_Gray(outputY) + outputC
+    );
+
+    return float4(result, source.a);
+}
+technique Draw { pass { vertex_shader = VSDefault(v); pixel_shader = mainImage(v_in); } }

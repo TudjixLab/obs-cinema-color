@@ -1,0 +1,55 @@
+# Tudjix Lab Cinema Color
+
+![Cinema Color](data/assets/TudjixLab-CinemaColor.png)
+
+An open-source native GPU image processing filter for OBS Studio.
+
+[Russian documentation](README.ru.md)
+
+## Features
+
+- Temporal noise reduction
+- Spatial noise reduction
+- Advanced color correction
+- Skin tone correction
+- Cinematic color grading
+- HSL color adjustments
+- Soft focus
+- Eight built-in presets
+- Custom JSON profiles
+- Basic and advanced settings
+- Individual section reset
+- Original image comparison
+- GPU engine diagnostics
+- English and Russian localization
+
+## Installation
+
+Download the Windows x64 archive from GitHub Releases.
+
+Close OBS Studio, extract the archive into the OBS Studio
+installation directory and restart OBS.
+
+Add Tudjix Lab Cinema Color to your camera filters.
+
+Initially developed and runtime-tested with OBS Studio
+32.2.2 on Windows x64. Other configurations are not verified.
+
+## Community
+
+Forks, improvements and pull requests are welcome.
+
+The original repository is managed by Tudjix Lab.
+Future maintenance and updates are not guaranteed.
+
+## Documentation
+
+- [Installation](INSTALL.md)
+- [Build instructions](BUILD.md)
+- [Contributing](CONTRIBUTING.md)
+- [Third-party notices](THIRD_PARTY_NOTICES.md)
+- [Changelog](CHANGELOG.md)
+
+## License
+
+GPL-2.0-or-later.

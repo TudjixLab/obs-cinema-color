@@ -1,0 +1,1246 @@
+uniform float4x4 ViewProj;
+uniform texture2d image;
+uniform float2 uv_pixel_interval;
+uniform float elapsed_time_start;
+sampler_state textureSampler { Filter = Linear; AddressU = Clamp; AddressV = Clamp; };
+struct VertData { float4 pos : POSITION; float2 uv : TEXCOORD0; };
+VertData VSDefault(VertData v) { v.pos = mul(float4(v.pos.xyz, 1.0), ViewProj); return v; }
+// ============================================================
+// TUJIX LAB CINEMA COLOR
+// Version: 0.3.6
+// Developer: Tujix Lab
+// Skin & Color Engine
+// Runtime: OBS Shaderfilter
+// ============================================================
+
+
+// ============================================================
+// PRIMARY COLOR CORRECTION
+// ============================================================
+
+uniform float Exposure;
+
+uniform float Brightness;
+
+uniform float Contrast;
+
+uniform float Gamma;
+
+// ============================================================
+// TONAL CORRECTION
+// ============================================================
+
+uniform float Highlights;
+
+uniform float Shadows;
+
+uniform float Whites;
+
+uniform float Blacks;
+
+uniform float HighlightRolloff;
+
+// ============================================================
+// WHITE BALANCE
+// ============================================================
+
+uniform float Temperature;
+
+uniform float Tint;
+
+uniform float RedBalance;
+
+uniform float GreenBalance;
+
+uniform float BlueBalance;
+
+// ============================================================
+// COLOR INTENSITY
+// ============================================================
+
+uniform float Saturation;
+
+uniform float Vibrance;
+
+// ============================================================
+// SKIN CORRECTION ENGINE
+// ============================================================
+
+uniform bool SkinEnabled;
+
+uniform float SkinSensitivity;
+
+uniform float SkinRedness;
+
+uniform float SkinYellowness;
+
+uniform float SkinSaturation;
+
+uniform float SkinBrightness;
+
+uniform float SkinEvenTone;
+
+uniform float SkinShine;
+
+uniform float SkinSmooth;
+
+uniform float SkinTexture;
+
+uniform float SkinIntensity;
+
+uniform bool ShowSkinMask;
+
+// ============================================================
+// DETAIL ENGINE
+// ============================================================
+
+uniform float NoiseReduction;
+
+uniform float Sharpness;
+
+uniform float DetailRadius;
+
+// ============================================================
+// CINEMA GRADING
+// ============================================================
+
+uniform float CinemaIntensity;
+
+uniform float CoolShadows;
+
+uniform float WarmHighlights;
+
+// ============================================================
+// MASTER OUTPUT
+// ============================================================
+
+
+uniform float ShadowProtection;
+
+uniform float ShadowChromaReduction;
+
+uniform float ShadowThreshold;
+
+uniform float BlackNeutralization;
+
+uniform float ChromaNoiseReduction;
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+uniform float RedHue;
+
+uniform float RedSaturation;
+
+uniform float RedLightness;
+
+uniform float YellowHue;
+
+uniform float YellowSaturation;
+
+uniform float YellowLightness;
+
+uniform float GreenHue;
+
+uniform float GreenSaturation;
+
+uniform float GreenLightness;
+
+uniform float CyanHue;
+
+uniform float CyanSaturation;
+
+uniform float CyanLightness;
+
+uniform float BlueHue;
+
+uniform float BlueSaturation;
+
+uniform float BlueLightness;
+
+uniform float MagentaHue;
+
+uniform float MagentaSaturation;
+
+uniform float MagentaLightness;
+
+uniform bool FocusEnabled;
+
+uniform float BackgroundBlur;
+
+uniform float FocusX;
+
+uniform float FocusY;
+
+uniform float FocusWidth;
+
+uniform float FocusHeight;
+
+uniform float FocusFeather;
+
+uniform float FocusVignette;
+
+uniform float FocusSkinProtection;
+
+uniform bool ShowFocusMask;
+
+uniform float MasterIntensity;
+
+// ============================================================
+// COLOR FUNCTIONS
+// ============================================================
+
+float Luma(float3 c)
+{
+    return dot(c, float3(0.2126, 0.7152, 0.0722));
+}
+
+float Chroma(float3 c)
+{
+    return max(c.r, max(c.g, c.b))
+         - min(c.r, min(c.g, c.b));
+}
+
+float3 Gray(float v)
+{
+    return float3(v, v, v);
+}
+
+float3 ChangeLuma(float3 c, float target)
+{
+    c = max(c, 0.0);
+
+    float l = Luma(c);
+    target = max(target, 0.0);
+
+    // Prevent excessive RGB amplification in dark pixels.
+    float safeGain = clamp(
+        target / max(l, 0.0001),
+        0.0,
+        2.0
+    );
+
+    float3 scaled = c * safeGain;
+
+    // Additive fallback for deep shadows.
+    float3 additive = max(
+        c + Gray(target - l),
+        0.0
+    );
+
+    float confidence = smoothstep(
+        0.015, 0.12, l
+    );
+
+    return lerp(
+        additive,
+        scaled,
+        confidence
+    );
+}
+
+float3 ApplySaturation(float3 c, float amount)
+{
+    return lerp(Gray(Luma(c)), c, amount);
+}
+
+// ============================================================
+// SOFT SKIN COLOR MASK
+// ============================================================
+
+float SkinMask(float3 c)
+{
+    c = saturate(c);
+
+    float y = Luma(c);
+
+    float cb = 0.5 + (c.b - y) * 0.5389;
+    float cr = 0.5 + (c.r - y) * 0.6350;
+
+    float width = lerp(0.75, 1.65, SkinSensitivity);
+
+    float dx = (cb - 0.43) / (0.10 * width);
+    float dy = (cr - 0.57) / (0.11 * width);
+
+    float distance = dx * dx + dy * dy;
+
+    float mask = 1.0 - smoothstep(
+        0.35, 1.0, distance
+    );
+
+    float brightnessMask =
+        smoothstep(0.06, 0.20, y);
+
+    float colorMask =
+        smoothstep(0.015, 0.07, Chroma(c));
+
+    float redDominance =
+        smoothstep(-0.02, 0.05, c.r - c.b);
+
+    return saturate(
+        mask * brightnessMask *
+        colorMask * redDominance
+    );
+}
+
+// ============================================================
+// EDGE-AWARE SPATIAL FILTER
+// ============================================================
+
+float EdgeWeight(float3 center, float3 sampleColor)
+{
+    float3 d = center - sampleColor;
+    return exp(-dot(d, d) * 45.0);
+}
+
+float3 EdgeAwareBlur(float2 uv, float3 center)
+{
+    float2 p = uv_pixel_interval * DetailRadius;
+
+    float3 a = image.Sample(
+        textureSampler, saturate(uv + float2(p.x, 0.0))
+    ).rgb;
+
+    float3 b = image.Sample(
+        textureSampler, saturate(uv - float2(p.x, 0.0))
+    ).rgb;
+
+    float3 c = image.Sample(
+        textureSampler, saturate(uv + float2(0.0, p.y))
+    ).rgb;
+
+    float3 d = image.Sample(
+        textureSampler, saturate(uv - float2(0.0, p.y))
+    ).rgb;
+
+    float3 e = image.Sample(
+        textureSampler, saturate(uv + p)
+    ).rgb;
+
+    float3 f = image.Sample(
+        textureSampler, saturate(uv - p)
+    ).rgb;
+
+    float3 g = image.Sample(
+        textureSampler, saturate(uv + float2(p.x, -p.y))
+    ).rgb;
+
+    float3 h = image.Sample(
+        textureSampler, saturate(uv + float2(-p.x, p.y))
+    ).rgb;
+
+    float wa = EdgeWeight(center, a);
+    float wb = EdgeWeight(center, b);
+    float wc = EdgeWeight(center, c);
+    float wd = EdgeWeight(center, d);
+
+    float we = EdgeWeight(center, e) * 0.707;
+    float wf = EdgeWeight(center, f) * 0.707;
+    float wg = EdgeWeight(center, g) * 0.707;
+    float wh = EdgeWeight(center, h) * 0.707;
+
+    float3 sum =
+        center * 2.0 +
+        a * wa + b * wb +
+        c * wc + d * wd +
+        e * we + f * wf +
+        g * wg + h * wh;
+
+    float weight =
+        2.0 + wa + wb + wc + wd +
+        we + wf + wg + wh;
+
+    return sum / max(weight, 0.0001);
+}
+
+// ============================================================
+// PRIMARY COLOR ENGINE
+// ============================================================
+
+float3 PrimaryCorrection(float3 c)
+{
+    c *= exp2(Exposure);
+    c += Brightness;
+    c = max(c, 0.0);
+
+    // Multiplicative RGB balance.
+    float3 balance = float3(
+        Temperature * 0.15 + RedBalance * 0.25,
+        -Tint * 0.15 + GreenBalance * 0.25,
+        -Temperature * 0.15 + BlueBalance * 0.25
+    );
+
+    c *= exp2(balance);
+
+    float l = Luma(c);
+    float maskL = saturate(l);
+
+    float highMask = smoothstep(0.45, 1.0, maskL);
+    float lowMask = 1.0 - smoothstep(0.0, 0.55, maskL);
+
+    float whiteMask = smoothstep(0.72, 1.0, maskL);
+    float blackMask = 1.0 - smoothstep(0.0, 0.25, maskL);
+
+    float target =
+        l +
+        Highlights * highMask * 0.30 +
+        Shadows * lowMask * 0.18 +
+        Whites * whiteMask * 0.22 +
+        Blacks * blackMask * 0.10;
+
+    // Preserve hue while adjusting luminance.
+    if (l > 0.0001)
+        c = ChangeLuma(c, target);
+    else
+        c = Gray(max(target, 0.0));
+
+    c = (c - 0.5) * Contrast + 0.5;
+    c = pow(max(c, 0.0), 1.0 / Gamma);
+
+    // Highlight compression based on peak channel.
+    float peak = max(c.r, max(c.g, c.b));
+
+    float excess = max(peak - 0.65, 0.0);
+    float compressed =
+        0.65 + excess / (1.0 + excess * 2.5);
+
+    float newPeak = lerp(
+        peak,
+        min(peak, compressed),
+        HighlightRolloff
+    );
+
+    c *= newPeak / max(peak, 0.0001);
+
+    c = ApplySaturation(c, Saturation);
+
+    float vibranceFactor =
+        1.0 + Vibrance *
+        (1.0 - saturate(Chroma(c))) *
+        lerp(
+            1.0,
+            smoothstep(0.02, 0.20, Luma(c)),
+            ShadowProtection
+        );
+
+    c = ApplySaturation(c, vibranceFactor);
+
+    return max(c, 0.0);
+}
+
+// ============================================================
+// SKIN PROCESSING
+// ============================================================
+
+float3 CorrectSkin(float3 c, float3 localColor)
+{
+    float3 skin = c;
+    float originalLuma = Luma(c);
+
+    // Redness correction.
+    float redExcess = max(
+        skin.r - skin.g, 0.0
+    );
+
+    skin.r -= redExcess * SkinRedness * 0.55;
+    skin.g += redExcess * SkinRedness * 0.15;
+
+    // Yellow correction.
+    float yellowExcess = max(
+        min(skin.r, skin.g) - skin.b, 0.0
+    );
+
+    skin.b += yellowExcess * SkinYellowness * 0.55;
+
+    skin = ChangeLuma(
+        max(skin, 0.0), originalLuma
+    );
+
+    // Local chroma equalization.
+    float3 localChroma =
+        localColor - Gray(Luma(localColor));
+
+    float3 skinChroma =
+        skin - Gray(Luma(skin));
+
+    skinChroma = lerp(
+        skinChroma,
+        localChroma,
+        SkinEvenTone * 0.60
+    );
+
+    skin = Gray(Luma(skin)) + skinChroma;
+
+    // Skin saturation and brightness.
+    skin = ApplySaturation(
+        skin, SkinSaturation
+    );
+
+    skin += SkinBrightness * 0.25;
+
+    // Local highlight suppression.
+    float y = Luma(skin);
+
+    float shineMask = smoothstep(
+        0.48, 0.95, y
+    );
+
+    float lowChroma =
+        1.0 - smoothstep(
+            0.08, 0.30, Chroma(skin)
+        );
+
+    float shine =
+        shineMask * lerp(0.35, 1.0, lowChroma);
+
+    float newLuma =
+        y * (1.0 - SkinShine * shine * 0.35);
+
+    skin = ChangeLuma(
+        max(skin, 0.0), newLuma
+    );
+
+    return max(skin, 0.0);
+}
+
+// ============================================================
+// CINEMA COLOR GRADING
+// ============================================================
+
+float3 CinemaGrade(float3 c, float skinMask)
+{
+    float l = saturate(Luma(c));
+
+    float shadowMask =
+        1.0 - smoothstep(0.05, 0.60, l);
+
+    float highlightMask =
+        smoothstep(0.45, 0.95, l);
+
+    float3 graded = c;
+
+    graded *= float3(
+        1.0 - shadowMask * CoolShadows * 0.12,
+        1.0 + shadowMask * CoolShadows * 0.04,
+        1.0 + shadowMask * CoolShadows * 0.15
+    );
+
+    graded *= float3(
+        1.0 + highlightMask * WarmHighlights * 0.10,
+        1.0 + highlightMask * WarmHighlights * 0.02,
+        1.0 - highlightMask * WarmHighlights * 0.10
+    );
+
+    float protection = 1.0 - skinMask * 0.80;
+
+    return lerp(
+        c, graded, CinemaIntensity * protection
+    );
+}
+
+// ============================================================
+// MAIN GPU PIPELINE
+// ============================================================
+
+
+float ShadowMask(float3 c)
+{
+    float y = saturate(Luma(c));
+
+    return 1.0 - smoothstep(
+        ShadowThreshold * 0.20,
+        ShadowThreshold,
+        y
+    );
+}
+
+float3 ProtectShadows(float3 c, float3 original)
+{
+    float originalLuma = saturate(Luma(original));
+    float currentLuma = max(Luma(c), 0.0);
+
+    float mask = ShadowMask(original);
+
+    // Limit excessive shadow lifting.
+    float safeLuma = min(
+        currentLuma,
+        originalLuma * 1.5 + 0.012
+    );
+
+    float targetLuma = lerp(
+        currentLuma,
+        safeLuma,
+        mask * ShadowProtection
+    );
+
+    c = ChangeLuma(c, targetLuma);
+
+    // Suppress chromatic noise without removing luminance detail.
+    float y = Luma(c);
+
+    c = lerp(
+        c,
+        Gray(y),
+        mask * ShadowChromaReduction
+    );
+
+    // Neutralize the darkest pixels.
+    float blackMask = 1.0 - smoothstep(
+        0.005,
+        max(ShadowThreshold * 0.45, 0.006),
+        originalLuma
+    );
+
+    c = lerp(
+        c,
+        Gray(Luma(c)),
+        blackMask * BlackNeutralization
+    );
+
+    return max(c, 0.0);
+}
+
+float3 ReduceChromaNoise(
+    float3 center,
+    float3 localColor,
+    float3 original
+)
+{
+    float y = Luma(center);
+
+    float3 centerChroma =
+        center - Gray(y);
+
+    float3 localChroma =
+        localColor - Gray(Luma(localColor));
+
+    float darkMask = ShadowMask(original);
+
+    float strength =
+        ChromaNoiseReduction * darkMask;
+
+    float3 chroma = lerp(
+        centerChroma,
+        localChroma,
+        strength
+    );
+
+    return max(
+        Gray(y) + chroma,
+        0.0
+    );
+}
+
+
+
+
+float3 TLC_RGBtoHSL(float3 c)
+{
+    c = saturate(c);
+
+    float mx = max(c.r, max(c.g, c.b));
+    float mn = min(c.r, min(c.g, c.b));
+    float d = mx - mn;
+
+    float h = 0.0;
+    float s = 0.0;
+    float l = (mx + mn) * 0.5;
+
+    if (d > 0.0001)
+    {
+        s = d / max(
+            1.0 - abs(2.0 * l - 1.0),
+            0.0001
+        );
+
+        if (mx == c.r)
+            h = (c.g - c.b) / d;
+        else if (mx == c.g)
+            h = 2.0 + (c.b - c.r) / d;
+        else
+            h = 4.0 + (c.r - c.g) / d;
+
+        h = frac(h / 6.0 + 1.0);
+    }
+
+    return float3(h, saturate(s), l);
+}
+
+float3 TLC_HSLtoRGB(float3 hsl)
+{
+    float h = frac(hsl.x);
+    float s = saturate(hsl.y);
+    float l = saturate(hsl.z);
+
+    float3 offsets = float3(0.0, 0.6666667, 0.3333333);
+
+    float3 rgb = saturate(
+        abs(frac(h + offsets) * 6.0 - 3.0) - 1.0
+    );
+
+    float chroma =
+        (1.0 - abs(2.0 * l - 1.0)) * s;
+
+    return Gray(l) + (rgb - 0.5) * chroma;
+}
+
+float TLC_HueMask(
+    float hue,
+    float center,
+    float width
+)
+{
+    float d = abs(hue - center);
+    d = min(d, 1.0 - d);
+
+    return 1.0 - smoothstep(
+        width * 0.30,
+        width,
+        d
+    );
+}
+
+float3 TLC_SelectiveColor(float3 c)
+{
+    float adjustmentSum =
+        abs(RedHue) +
+        abs(RedSaturation) +
+        abs(RedLightness) +
+        abs(YellowHue) +
+        abs(YellowSaturation) +
+        abs(YellowLightness) +
+        abs(GreenHue) +
+        abs(GreenSaturation) +
+        abs(GreenLightness) +
+        abs(CyanHue) +
+        abs(CyanSaturation) +
+        abs(CyanLightness) +
+        abs(BlueHue) +
+        abs(BlueSaturation) +
+        abs(BlueLightness) +
+        abs(MagentaHue) +
+        abs(MagentaSaturation) +
+        abs(MagentaLightness);
+
+    if (adjustmentSum <= 0.0001)
+        return c;
+
+    float inputLuma = Luma(saturate(c));
+
+    if (inputLuma <= 0.008)
+        return c;
+    float3 hsl = TLC_RGBtoHSL(c);
+
+    float h = hsl.x;
+    float s = hsl.y;
+    float l = hsl.z;
+
+    float red = TLC_HueMask(h, 0.0, 0.13);
+    float yellow = TLC_HueMask(h, 0.166667, 0.13);
+    float green = TLC_HueMask(h, 0.333333, 0.13);
+    float cyan = TLC_HueMask(h, 0.5, 0.13);
+    float blue = TLC_HueMask(h, 0.666667, 0.13);
+    float magenta = TLC_HueMask(h, 0.833333, 0.16);
+
+    float total = max(
+        red + yellow + green +
+        cyan + blue + magenta,
+        1.0
+    );
+
+    float hueShift = (
+        red * RedHue +
+        yellow * YellowHue +
+        green * GreenHue +
+        cyan * CyanHue +
+        blue * BlueHue +
+        magenta * MagentaHue
+    ) / total;
+
+    float satShift = (
+        red * RedSaturation +
+        yellow * YellowSaturation +
+        green * GreenSaturation +
+        cyan * CyanSaturation +
+        blue * BlueSaturation +
+        magenta * MagentaSaturation
+    ) / total;
+
+    float lightShift = (
+        red * RedLightness +
+        yellow * YellowLightness +
+        green * GreenLightness +
+        cyan * CyanLightness +
+        blue * BlueLightness +
+        magenta * MagentaLightness
+    ) / total;
+
+    // Avoid coloring neutral white and gray areas.
+    float colorMask = smoothstep(
+        0.015, 0.10, Chroma(saturate(c))
+    );
+
+    float3 adjusted;
+
+    adjusted.x = frac(
+        h + hueShift * 0.001666667 + 1.0
+    );
+
+    adjusted.y = saturate(
+        s * (1.0 + satShift * 0.01)
+    );
+
+    adjusted.z = saturate(
+        l + max(lightShift, 0.0) *
+        0.01 * (1.0 - l)
+    );
+
+    float3 result = TLC_HSLtoRGB(adjusted);
+
+    // Negative brightness uses RGB scaling to preserve
+    // hue and relative channel ratios.
+    result *= 1.0 + min(lightShift, 0.0) * 0.01;
+
+    float shadowGate = smoothstep(
+        0.008,
+        0.12,
+        inputLuma
+    );
+
+    return lerp(
+        c,
+        saturate(result),
+        colorMask * shadowGate
+    );
+}
+
+// ============================================================
+// CINEMATIC FOCUS ENGINE
+// ============================================================
+
+float TLC_FocusMask(float2 uv)
+{
+    float2 center = float2(
+        FocusX * 0.01,
+        FocusY * 0.01
+    );
+
+    float2 radius = float2(
+        max(FocusWidth * 0.01, 0.01),
+        max(FocusHeight * 0.01, 0.01)
+    );
+
+    float2 delta = (uv - center) / radius;
+
+    float distanceFromFocus = length(delta);
+
+    float feather = lerp(
+        0.03,
+        0.85,
+        FocusFeather * 0.01
+    );
+
+    return smoothstep(
+        1.0 - feather * 0.5,
+        1.0 + feather * 0.5,
+        distanceFromFocus
+    );
+}
+
+float TLC_ProtectedFocusMask(
+    float2 uv,
+    float3 original
+)
+{
+    float mask = TLC_FocusMask(uv);
+
+    float skinProtection =
+        SkinMask(original) *
+        FocusSkinProtection * 0.01;
+
+    return saturate(
+        mask * (1.0 - skinProtection)
+    );
+}
+
+float3 TLC_FocusSample(
+    float2 uv,
+    float3 center,
+    float backgroundMask
+)
+{
+    float2 sampleUV = saturate(uv);
+
+    float3 sampleColor = image.Sample(
+        textureSampler,
+        sampleUV
+    ).rgb;
+
+    float sampleMask = TLC_ProtectedFocusMask(
+        sampleUV,
+        sampleColor
+    );
+
+    float weight = saturate(
+        sampleMask / max(backgroundMask, 0.01)
+    );
+
+    float sampleY = Luma(sampleColor);
+
+    float darkMask = ShadowMask(sampleColor);
+
+    float chromaAmount = saturate(
+        darkMask * ShadowChromaReduction
+    );
+
+    sampleColor = lerp(
+        sampleColor,
+        Gray(sampleY),
+        chromaAmount
+    );
+
+    return lerp(
+        center,
+        sampleColor,
+        weight
+    );
+}
+
+float3 TLC_BackgroundBlur(
+    float2 uv,
+    float3 center
+)
+{
+    if (!FocusEnabled || BackgroundBlur <= 0.0)
+        return center;
+
+    float mask = TLC_ProtectedFocusMask(
+        uv,
+        center
+    );
+
+    if (mask <= 0.001)
+        return center;
+
+    float amount = BackgroundBlur / 30.0;
+
+    // Maximum sampling radius is 8 source pixels.
+    float radius = 8.0 * amount;
+
+    float2 p = uv_pixel_interval * radius;
+
+    float3 sum = center * 4.0;
+
+    // Inner sampling ring.
+    sum += TLC_FocusSample(
+        uv + float2(p.x * 0.5, 0.0), center, mask
+    ) * 2.0;
+
+    sum += TLC_FocusSample(
+        uv - float2(p.x * 0.5, 0.0), center, mask
+    ) * 2.0;
+
+    sum += TLC_FocusSample(
+        uv + float2(0.0, p.y * 0.5), center, mask
+    ) * 2.0;
+
+    sum += TLC_FocusSample(
+        uv - float2(0.0, p.y * 0.5), center, mask
+    ) * 2.0;
+
+    // Outer sampling ring.
+    sum += TLC_FocusSample(
+        uv + float2(p.x, 0.0), center, mask
+    );
+
+    sum += TLC_FocusSample(
+        uv - float2(p.x, 0.0), center, mask
+    );
+
+    sum += TLC_FocusSample(
+        uv + float2(0.0, p.y), center, mask
+    );
+
+    sum += TLC_FocusSample(
+        uv - float2(0.0, p.y), center, mask
+    );
+
+    sum += TLC_FocusSample(
+        uv + p * 0.707107, center, mask
+    );
+
+    sum += TLC_FocusSample(
+        uv - p * 0.707107, center, mask
+    );
+
+    sum += TLC_FocusSample(
+        uv + float2(p.x, -p.y) * 0.707107,
+        center, mask
+    );
+
+    sum += TLC_FocusSample(
+        uv + float2(-p.x, p.y) * 0.707107,
+        center, mask
+    );
+
+    float3 blurred = sum / 20.0;
+
+    float blend = mask * saturate(
+        amount * 2.5
+    );
+
+    return lerp(center, blurred, blend);
+}
+
+float3 TLC_FocusLighting(
+    float3 c,
+    float2 uv,
+    float3 original
+)
+{
+    if (!FocusEnabled)
+        return c;
+
+    float mask = TLC_ProtectedFocusMask(
+        uv,
+        original
+    );
+
+    float darkening =
+        mask * FocusVignette * 0.01;
+
+    return c * (1.0 - darkening);
+}
+
+
+float4 mainImage(VertData v_in) : TARGET
+{
+    float4 source = image.Sample(
+        textureSampler, v_in.uv
+    );
+
+    float3 original = saturate(source.rgb);
+    float mask = SkinMask(original);
+
+    // Diagnostic previews.
+
+    if (ShowFocusMask)
+    {
+        float focusMask =
+            TLC_ProtectedFocusMask(
+                v_in.uv, original
+            );
+
+        return float4(
+            Gray(1.0 - focusMask),
+            source.a
+        );
+    }
+
+
+
+    if (ShowSkinMask)
+        return float4(Gray(mask), source.a);
+
+    if (MasterIntensity <= 0.0)
+        return source;
+
+    // ========================================
+    // STAGE 1: SPATIAL FILTERING
+    // ========================================
+
+    float3 blurred = original;
+
+    bool needBlur =
+        ChromaNoiseReduction > 0.0 ||
+        NoiseReduction > 0.0 ||
+        Sharpness > 0.0 ||
+        (SkinEnabled &&
+        (SkinSmooth > 0.0 ||
+         SkinEvenTone > 0.0));
+
+    if (needBlur)
+    {
+        blurred = EdgeAwareBlur(
+            v_in.uv, original
+        );
+    }
+
+    float3 c = lerp(original, blurred, saturate(NoiseReduction * 0.75));
+
+    // ========================================
+    // STAGE 2: BACKGROUND FOCUS
+    // ========================================
+
+    float backgroundAmount = 0.0;
+
+    if (FocusEnabled && BackgroundBlur > 0.0)
+    {
+        float focusMask =
+            TLC_ProtectedFocusMask(
+                v_in.uv, original
+            );
+
+        backgroundAmount = focusMask * saturate(BackgroundBlur / 30.0 * 2.5);
+
+        float3 focusBlur =
+            TLC_BackgroundBlur(
+                v_in.uv,
+                original
+            );
+
+        // Convex blending only.
+        // Never subtract the original twice.
+
+        c = focusBlur;
+    }
+
+    // ========================================
+    // STAGE 3: SKIN SMOOTHING
+    // ========================================
+
+    if (SkinEnabled)
+    {
+        float smoothAmount =
+            SkinSmooth *
+            mask *
+            SkinIntensity *
+            (1.0 - SkinTexture * 0.65);
+
+        c = lerp(
+            c,
+            blurred,
+            saturate(smoothAmount)
+        );
+    }
+
+    // Preserve the filtered input for detail
+    // processing instead of using raw noise.
+
+    float3 filteredInput = c;
+
+    // ========================================
+    // STAGE 4: COLOR CORRECTION
+    // ========================================
+
+    c = PrimaryCorrection(c);
+
+    float3 localCorrected =
+        PrimaryCorrection(blurred);
+
+    if (ChromaNoiseReduction > 0.0)
+    {
+        c = ReduceChromaNoise(
+            c,
+            localCorrected,
+            original
+        );
+    }
+
+    if (SkinEnabled)
+    {
+        float3 correctedSkin =
+            CorrectSkin(
+                c,
+                localCorrected
+            );
+
+        c = lerp(
+            c,
+            correctedSkin,
+            mask * SkinIntensity
+        );
+    }
+
+    c = CinemaGrade(
+        c,
+        SkinEnabled ? mask : 0.0
+    );
+
+    // ========================================
+    // STAGE 5: PROTECTED DETAIL ENHANCEMENT
+    // ========================================
+
+    if (Sharpness > 0.0)
+    {
+        float detail =
+            Luma(filteredInput) -
+            Luma(blurred);
+
+        float edge =
+            smoothstep(
+                0.025,
+                0.12,
+                abs(detail)
+            );
+
+        float skinProtection =
+            SkinEnabled ?
+            1.0 - mask * 0.65 :
+            1.0;
+
+        float shadowProtection =
+            1.0 - ShadowMask(original);
+
+        float focusProtection =
+            1.0 - backgroundAmount;
+
+        float noiseProtection = 1.0 - saturate(NoiseReduction);
+
+        c += detail *
+             Sharpness *
+             edge *
+             skinProtection *
+             shadowProtection *
+             focusProtection *
+             noiseProtection *
+             0.35;
+    }
+
+    // ========================================
+    // STAGE 6: SELECTIVE COLOR AND LIGHTING
+    // ========================================
+
+    c = TLC_SelectiveColor(c);
+
+    c = TLC_FocusLighting(
+        c,
+        v_in.uv,
+        original
+    );
+
+    // ========================================
+    // STAGE 7: FINAL OUTPUT PROTECTION
+    // ========================================
+
+    c = ProtectShadows(c, original);
+
+    c = lerp(
+        original,
+        saturate(c),
+        MasterIntensity
+    );
+
+    return float4(
+        saturate(c),
+        source.a
+    );
+}
+technique Draw { pass { vertex_shader = VSDefault(v); pixel_shader = mainImage(v_in); } }

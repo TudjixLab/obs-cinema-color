@@ -1,0 +1,38 @@
+build/
+stage/
+.vs/
+
+
+# Local build directories
+/build/
+/build-*/
+/out/
+/.cache/
+/.vs/
+
+# Local SDK and backups
+/SDK/
+/Backup/
+/reference/
+
+# Generated build files
+CMakeCache.txt
+CMakeFiles/
+CMakeUserPresets.json
+*.obj
+*.pdb
+*.ilk
+*.lib
+*.exp
+*.dll
+*.zip
+*.log
+
+# Private OBS configuration
+/config/
+/profiles/
+Ulitbl4.json
+*.bak
+*.tmp
+.env
+.env.*
