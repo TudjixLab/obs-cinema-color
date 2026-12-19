@@ -35,6 +35,10 @@ jobs:
         shell: pwsh
         working-directory: obs-sdk
         run: |
+          git fetch origin tag 32.2.2
+          if ($LASTEXITCODE -ne 0) { throw 'OBS tag fetch failed' }
+          git describe --tags --exact-match HEAD
+          if ($LASTEXITCODE -ne 0) { throw 'OBS version tag missing' }
           cmake --preset windows-x64 `
             -DENABLE_BROWSER=OFF `
             -DENABLE_SCRIPTING=OFF `
